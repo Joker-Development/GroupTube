@@ -1035,35 +1035,6 @@ function isOnVideoPage(){
 }
 
 /**
- * Retrieve Variables from page
- */
-function retrieveWindowVariables(variables) {
-    var ret = {};
-
-    var scriptContent = "";
-    for (var i = 0; i < variables.length; i++) {
-        var currVariableOne = variables[i];
-        scriptContent += "if (typeof " + currVariableOne + " !== 'undefined') document.body.setAttribute('tmp_" + currVariableOne + "', JSON.stringify(" + currVariableOne + "));\n"
-    }
-
-    var script = document.createElement('script');
-    script.id = 'tmpScript';
-    script.appendChild(document.createTextNode(scriptContent));
-    (document.body || document.head || document.documentElement).appendChild(script);
-
-    for (var i = 0; i < variables.length; i++) {
-        var currVariableTwo = variables[i];
-        var body = $("body");
-        ret[currVariableTwo] = $.parseJSON(body.attr("tmp_" + currVariableTwo));
-        body.removeAttr("tmp_" + currVariableTwo);
-    }
-
-    $("#tmpScript").remove();
-
-    return ret;
-}
-
-/**
  * Build invite Link and copy to clipboard
  */
 function getVideoInviteLink(token){

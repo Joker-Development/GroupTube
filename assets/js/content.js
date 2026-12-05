@@ -168,16 +168,36 @@ socket.on('connect', () => {
 
     // Save Nickname
     $(document).on('click', '#grouptube-nickname-promt-save', function () {
-        var nickname = $('#grouptube-nickname-input').val();
+        var nickname = $('#grouptube-nickname-input').val().trim().slice(0, 32);
         if(nickname){
             storageStore('grouptubeNickname', nickname, function () {
                 user_display_name = nickname;
                 $('#grouptube-nickname-promt').remove();
+                if(session_token){
+                    updateOwnDisplayName(nickname);
+                }
             });
             debugLog('Saved Nickname "'+nickname+'"...');
         }else{
             addToast("Please enter a Username!");
         }
+    });
+
+    // Another session member changed their nickname
+    socket.on('viewer_renamed', function (data) {
+        if(!data || typeof data.display_name !== 'string') return;
+        var changed = false;
+        viewer_list.forEach(function (viewer) {
+            if(viewer.id === data.socket_id && viewer.name !== data.display_name){
+                if(viewer.id !== socket.id){
+                    addToast(getToastInfoHtml() + escapeHtml(viewer.name) + ' is now ' + escapeHtml(data.display_name) + '.');
+                }
+                viewer.name = data.display_name;
+                if(viewer.isHost) host = data.display_name;
+                changed = true;
+            }
+        });
+        if(changed) updateViewerListHTML();
     });
 
     // Close Nickname Promt
@@ -634,12 +654,12 @@ function getToastInfoHtml() {
 function getMarkerHtml(name, color) {
     if (!name) name = 'Guest';
     return `
-    <div class="grouptube-video-marker" style="position: absolute;z-index: 1000001;width: 40px;color: ` + color + `;">
+    <div class="grouptube-video-marker" style="position: absolute;z-index: 1000001;width: 40px;color: ` + safeColor(color) + `;">
         <svg aria-hidden="true" focusable="false" data-prefix="fas" data-icon="location-arrow" class="svg-inline--fa fa-location-arrow fa-w-16" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" style="filter: drop-shadow(3px 3px 1px rgb(0 0 0 / .5));">
             <path fill="currentColor" d="M444.52 3.52L28.74 195.42c-47.97 22.39-31.98 92.75 19.19 92.75h175.91v175.91c0 51.17 70.36 67.17 92.75 19.19l191.9-415.78c15.99-38.39-25.59-79.97-63.97-63.97z"></path>
         </svg>
         <span style="background: #00000059;display: block;text-align: center;font-size: 11px;margin: 8px 0;padding: 3px 0;border-radius: 4px;color: white;">
-            `+name+`
+            `+escapeHtml(name)+`
         </span>
     </div>
     `;
@@ -701,7 +721,7 @@ function disableControls() {
     $('#movie_player, video, .ytp-progress-bar-container').css('pointer-events', 'none');
     $('.ytp-chrome-controls').css('pointer-events', 'all');
     if(host){
-        addToast(getToastInfoHtml() + 'Video is controlled by ' + host + '.');
+        addToast(getToastInfoHtml() + 'Video is controlled by ' + escapeHtml(host) + '.');
     }else{
         addToast(getToastInfoHtml() + 'Video is controlled by GroupTube Session Owner.');
     }
@@ -890,7 +910,7 @@ function addToViewerList(id, name, isHost = false) {
     });
     socket.emit('update_viewer_list', session_token, viewer_list);
     if(id !== socket.id){
-        addToast(getToastCheckHtml() + name + ' joined the session!');
+        addToast(getToastCheckHtml() + escapeHtml(name) + ' joined the session!');
     }
     updateViewerListHTML();
 }
@@ -908,9 +928,37 @@ function removeFromViewerList(id) {
     });
     socket.emit('update_viewer_list', session_token, viewer_list);
     if(id !== socket.id){
-        addToast(getToastTimesHtml() + name + ' left the session!');
+        addToast(getToastTimesHtml() + escapeHtml(name) + ' left the session!');
     }
     updateViewerListHTML();
+}
+
+/**
+ * Rename yourself in the running session: update the own viewer-list entry and tell the other members.
+ */
+function updateOwnDisplayName(name) {
+    viewer_list.forEach(function (viewer) {
+        if(viewer.id === socket.id) viewer.name = name;
+    });
+    if(is_host) host = name;
+    updateViewerListHTML();
+    socket.emit('update_display_name', session_token, name);
+}
+
+/**
+ * Escape text before inserting it as HTML (names come from other users).
+ */
+function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+        return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+}
+
+/**
+ * Only accept plain CSS colour values (marker colours come from other users).
+ */
+function safeColor(color) {
+    return /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|(rgb|rgba|hsl|hsla)\([0-9.,%\sdeg]+\))$/.test(String(color)) ? color : getRandomMarkerColor();
 }
 
 /**
@@ -921,9 +969,9 @@ function updateViewerListHTML() {
 
     viewer_list_el.find('ul').empty();
     viewer_list.forEach(function (value, key) {
-        var name = value.name;
+        var name = escapeHtml(value.name);
         if(value.isHost){
-            name = value.name + ' <span style="background: red;border-radius: 2px;padding: 2px;font-size: 10px;">HOST</span>';
+            name = name + ' <span style="background: red;border-radius: 2px;padding: 2px;font-size: 10px;">HOST</span>';
         }
         viewer_list_el.find('ul').append('<li style="margin-bottom: 2px;">' + name + '</li>');
     });

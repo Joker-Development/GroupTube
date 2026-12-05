@@ -781,11 +781,10 @@ function showVideoOverlayWithText(text, url = "", urlText = "Want to continue wa
         </div>
     `;
     $('#grouptube-video-overlay').remove();
-    if(isTheaterMode()){
-        $('#player-theater-container').prepend(html);
-    }else{
-        $('#player-container-outer').prepend(html);
-    }
+    // Render into the player itself: it exists in default, theater and fullscreen layout alike.
+    // (YouTube removed #player-theater-container; in theater mode #player-container-outer is 0x0,
+    // so the overlay used to be invisible there.)
+    $('#movie_player').prepend(html);
     debugLog('Render Video Overlay: ' + text);
 }
 
@@ -994,13 +993,6 @@ function isLiveStream(){
  */
 function isFullscreen(){
     return !(typeof $('ytd-app').attr('masthead-hidden_') == "undefined");
-}
-
-/**
- * Check if the user is in theater mode
- */
-function isTheaterMode(){
-    return $('#player-theater-container').children().length > 0;
 }
 
 /**

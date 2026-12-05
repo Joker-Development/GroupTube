@@ -208,7 +208,7 @@ socket.on('connect', () => {
                 /**
                  * Build page
                  */
-                $('#grouptube-session-start').attr('disabled', 'disabled');
+                $('#grouptube-session-start').attr('disabled', 'disabled').hide();
                 updateViewCounter(1);
                 createPageOverlay();
                 removeRecommendationWrapper();
@@ -753,6 +753,7 @@ function setAllowMarkers(status, onJoin, isHost){
  * Create view counter
  */
 function createViewCounter() {
+    ensureGrouptubeStyles();
     $('.ytp-right-controls').prepend(`
         <div id="grouptube-viewcounter" class="ytp-subtitles-button ytp-button" style="opacity: 1;cursor: pointer;">
             <div style="display: block;text-transform: unset;opacity: 1;cursor: pointer;" class="ytp-button">
@@ -1082,7 +1083,40 @@ function renderCreateSessionButton() {
 /**
  * Render a default button in the controls pane with the given html
  */
+/**
+ * Shared styles for the GroupTube buttons in YouTube's control bar.
+ * Sized like YouTube's own icons (24px glyph in a 48x40 button) so they line up with the native controls.
+ */
+function ensureGrouptubeStyles() {
+    if (document.getElementById('grouptube-styles')) return;
+    var style = document.createElement('style');
+    style.id = 'grouptube-styles';
+    style.textContent = `
+        .ytp-right-controls .grouptube-button,
+        .ytp-right-controls #grouptube-viewcounter {
+            display: inline-flex !important; align-items: center; justify-content: center;
+            width: 48px; height: 100%; padding: 0 !important; margin: 0; vertical-align: top;
+            opacity: .9; cursor: pointer;
+        }
+        .ytp-right-controls .grouptube-button:hover,
+        .ytp-right-controls #grouptube-viewcounter:hover { opacity: 1; }
+        .ytp-right-controls .grouptube-button[disabled] { opacity: .4; cursor: default; }
+        .ytp-right-controls .grouptube-button svg,
+        .ytp-right-controls #grouptube-viewcounter svg {
+            display: block !important; width: 24px !important; height: 24px !important; flex-shrink: 0; color: #fff !important;
+        }
+        .ytp-right-controls #grouptube-viewcounter { width: auto; padding: 0 10px !important; }
+        #grouptube-viewcounter > div { display: inline-flex !important; align-items: center; gap: 6px; width: auto !important; height: 100%; }
+        #grouptube-viewcounter span {
+            margin: 0 !important; padding: 0 !important; font-size: 14px !important; font-weight: 500;
+            line-height: 1; color: #fff; vertical-align: middle !important;
+        }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+}
+
 function renderGrouptubeButton(html) {
+    ensureGrouptubeStyles();
     const buttonId = html.match(/id="([^"]+)"/)[1]
 
     if ($(`#${buttonId}`).length === 0) {

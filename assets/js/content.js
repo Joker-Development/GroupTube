@@ -168,16 +168,36 @@ socket.on('connect', () => {
 
     // Save Nickname
     $(document).on('click', '#grouptube-nickname-promt-save', function () {
-        var nickname = $('#grouptube-nickname-input').val();
+        var nickname = $('#grouptube-nickname-input').val().trim().slice(0, 32);
         if(nickname){
             storageStore('grouptubeNickname', nickname, function () {
                 user_display_name = nickname;
                 $('#grouptube-nickname-promt').remove();
+                if(session_token){
+                    updateOwnDisplayName(nickname);
+                }
             });
             debugLog('Saved Nickname "'+nickname+'"...');
         }else{
             addToast("Please enter a Username!");
         }
+    });
+
+    // Another session member changed their nickname
+    socket.on('viewer_renamed', function (data) {
+        if(!data || typeof data.display_name !== 'string') return;
+        var changed = false;
+        viewer_list.forEach(function (viewer) {
+            if(viewer.id === data.socket_id && viewer.name !== data.display_name){
+                if(viewer.id !== socket.id){
+                    addToast(getToastInfoHtml() + escapeHtml(viewer.name) + ' is now ' + escapeHtml(data.display_name) + '.');
+                }
+                viewer.name = data.display_name;
+                if(viewer.isHost) host = data.display_name;
+                changed = true;
+            }
+        });
+        if(changed) updateViewerListHTML();
     });
 
     // Close Nickname Promt
@@ -208,7 +228,7 @@ socket.on('connect', () => {
                 /**
                  * Build page
                  */
-                $('#grouptube-session-start').attr('disabled', 'disabled');
+                $('#grouptube-session-start').attr('disabled', 'disabled').hide();
                 updateViewCounter(1);
                 createPageOverlay();
                 removeRecommendationWrapper();
@@ -634,12 +654,12 @@ function getToastInfoHtml() {
 function getMarkerHtml(name, color) {
     if (!name) name = 'Guest';
     return `
-    <div class="grouptube-video-marker" style="position: absolute;z-index: 1000001;width: 40px;color: ` + color + `;">
+    <div class="grouptube-video-marker" style="position: absolute;z-index: 1000001;width: 40px;color: ` + safeColor(color) + `;">
         <svg aria-hidden="true" focusable="false" data-prefix="fas" data-icon="location-arrow" class="svg-inline--fa fa-location-arrow fa-w-16" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" style="filter: drop-shadow(3px 3px 1px rgb(0 0 0 / .5));">
             <path fill="currentColor" d="M444.52 3.52L28.74 195.42c-47.97 22.39-31.98 92.75 19.19 92.75h175.91v175.91c0 51.17 70.36 67.17 92.75 19.19l191.9-415.78c15.99-38.39-25.59-79.97-63.97-63.97z"></path>
         </svg>
         <span style="background: #00000059;display: block;text-align: center;font-size: 11px;margin: 8px 0;padding: 3px 0;border-radius: 4px;color: white;">
-            `+name+`
+            `+escapeHtml(name)+`
         </span>
     </div>
     `;
@@ -701,7 +721,7 @@ function disableControls() {
     $('#movie_player, video, .ytp-progress-bar-container').css('pointer-events', 'none');
     $('.ytp-chrome-controls').css('pointer-events', 'all');
     if(host){
-        addToast(getToastInfoHtml() + 'Video is controlled by ' + host + '.');
+        addToast(getToastInfoHtml() + 'Video is controlled by ' + escapeHtml(host) + '.');
     }else{
         addToast(getToastInfoHtml() + 'Video is controlled by GroupTube Session Owner.');
     }
@@ -753,11 +773,12 @@ function setAllowMarkers(status, onJoin, isHost){
  * Create view counter
  */
 function createViewCounter() {
+    ensureGrouptubeStyles();
     $('.ytp-right-controls').prepend(`
         <div id="grouptube-viewcounter" class="ytp-subtitles-button ytp-button" style="opacity: 1;cursor: pointer;">
-            <button style="display: block;text-transform: unset;opacity: 1;cursor: pointer;" disabled="true" class="ytp-button">
+            <div style="display: block;text-transform: unset;opacity: 1;cursor: pointer;" class="ytp-button">
                 <svg aria-hidden="true" height="100%" width="40%" focusable="false" data-prefix="fas" data-icon="eye" class="svg-inline--fa fa-eye fa-w-18" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512" style="display: inline-block;color: #cc0000;pointer-events: all;cursor: pointer;"><path fill="currentColor" d="M572.52 241.4C518.29 135.59 410.93 64 288 64S57.68 135.64 3.48 241.41a32.35 32.35 0 0 0 0 29.19C57.71 376.41 165.07 448 288 448s230.32-71.64 284.52-177.41a32.35 32.35 0 0 0 0-29.19zM288 400a144 144 0 1 1 144-144 143.93 143.93 0 0 1-144 144zm0-240a95.31 95.31 0 0 0-25.31 3.79 47.85 47.85 0 0 1-66.9 66.9A95.78 95.78 0 1 0 288 160z"></path></svg><span style="display: inline-block;vertical-align: top;margin-left: 4px;font-size: 90%;padding-top: 1px;">1</span>
-            </button>
+            </div>
         </div>
     `);
 }
@@ -797,12 +818,29 @@ function createPageOverlay() {
     }
     var leaveSessionBtnHtml = getLeaveSessionButtonHtml();
     $('body').prepend(leaveSessionBtnHtml+'<div class="grouptube-viewer-list" style="display:none;position: absolute;z-index: 1000001;background: rgba(0, 0, 0, 0.44);border-radius: 5px;width: auto;min-width: 100px;font-size: 12px;color: white;padding: 5px 10px;left: 440px;"><span>Viewers:</span><ul style="list-style: none;margin-top: 2px;"></ul></div><div class="grouptube-overlay" style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:100000;background-color:rgba(0,0,0,0.8)"></div>');
-    $('#player-container:not(.ytd-miniplayer)').css('z-index','1000000');
-    setInterval(function (){
-        if($('#player-container:not(.ytd-miniplayer)').css('z-index') !== '1000000'){
-            $('#player-container:not(.ytd-miniplayer)').css('z-index','1000000');
-        }
-    }, 1000);
+    liftPlayerAboveOverlay();
+    setInterval(liftPlayerAboveOverlay, 1000);
+}
+
+/**
+ * Keep the player above the page overlay.
+ * The element that needs the z-index depends on YouTube's layout (#player-container in default mode,
+ * #full-bleed-container in theater mode), so find it instead of hard-coding it: the outermost positioned
+ * ancestor of the player that is still roughly player-sized. Runs every second to follow layout switches.
+ */
+var liftedPlayerElement = null;
+function liftPlayerAboveOverlay() {
+    var player = document.getElementById('movie_player');
+    if (!player) return;
+    var playerHeight = player.getBoundingClientRect().height;
+    var target = null;
+    for (var node = player.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (node.getBoundingClientRect().height > playerHeight * 1.5 + 10) break; // reached a page-level container
+        if (getComputedStyle(node).position !== 'static') target = node;
+    }
+    if (liftedPlayerElement && liftedPlayerElement !== target) liftedPlayerElement.style.zIndex = '';
+    if (target && target.style.zIndex !== '1000000') target.style.zIndex = '1000000';
+    liftedPlayerElement = target;
 }
 
 /**
@@ -872,7 +910,7 @@ function addToViewerList(id, name, isHost = false) {
     });
     socket.emit('update_viewer_list', session_token, viewer_list);
     if(id !== socket.id){
-        addToast(getToastCheckHtml() + name + ' joined the session!');
+        addToast(getToastCheckHtml() + escapeHtml(name) + ' joined the session!');
     }
     updateViewerListHTML();
 }
@@ -890,9 +928,37 @@ function removeFromViewerList(id) {
     });
     socket.emit('update_viewer_list', session_token, viewer_list);
     if(id !== socket.id){
-        addToast(getToastTimesHtml() + name + ' left the session!');
+        addToast(getToastTimesHtml() + escapeHtml(name) + ' left the session!');
     }
     updateViewerListHTML();
+}
+
+/**
+ * Rename yourself in the running session: update the own viewer-list entry and tell the other members.
+ */
+function updateOwnDisplayName(name) {
+    viewer_list.forEach(function (viewer) {
+        if(viewer.id === socket.id) viewer.name = name;
+    });
+    if(is_host) host = name;
+    updateViewerListHTML();
+    socket.emit('update_display_name', session_token, name);
+}
+
+/**
+ * Escape text before inserting it as HTML (names come from other users).
+ */
+function escapeHtml(text) {
+    return String(text).replace(/[&<>"']/g, function (c) {
+        return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+}
+
+/**
+ * Only accept plain CSS colour values (marker colours come from other users).
+ */
+function safeColor(color) {
+    return /^(#[0-9a-fA-F]{3,8}|[a-zA-Z]+|(rgb|rgba|hsl|hsla)\([0-9.,%\sdeg]+\))$/.test(String(color)) ? color : getRandomMarkerColor();
 }
 
 /**
@@ -903,9 +969,9 @@ function updateViewerListHTML() {
 
     viewer_list_el.find('ul').empty();
     viewer_list.forEach(function (value, key) {
-        var name = value.name;
+        var name = escapeHtml(value.name);
         if(value.isHost){
-            name = value.name + ' <span style="background: red;border-radius: 2px;padding: 2px;font-size: 10px;">HOST</span>';
+            name = name + ' <span style="background: red;border-radius: 2px;padding: 2px;font-size: 10px;">HOST</span>';
         }
         viewer_list_el.find('ul').append('<li style="margin-bottom: 2px;">' + name + '</li>');
     });
@@ -1065,7 +1131,40 @@ function renderCreateSessionButton() {
 /**
  * Render a default button in the controls pane with the given html
  */
+/**
+ * Shared styles for the GroupTube buttons in YouTube's control bar.
+ * Sized like YouTube's own icons (24px glyph in a 48x40 button) so they line up with the native controls.
+ */
+function ensureGrouptubeStyles() {
+    if (document.getElementById('grouptube-styles')) return;
+    var style = document.createElement('style');
+    style.id = 'grouptube-styles';
+    style.textContent = `
+        .ytp-right-controls .grouptube-button,
+        .ytp-right-controls #grouptube-viewcounter {
+            display: inline-flex !important; align-items: center; justify-content: center;
+            width: 48px; height: 100%; padding: 0 !important; margin: 0; vertical-align: top;
+            opacity: .9; cursor: pointer;
+        }
+        .ytp-right-controls .grouptube-button:hover,
+        .ytp-right-controls #grouptube-viewcounter:hover { opacity: 1; }
+        .ytp-right-controls .grouptube-button[disabled] { opacity: .4; cursor: default; }
+        .ytp-right-controls .grouptube-button svg,
+        .ytp-right-controls #grouptube-viewcounter svg {
+            display: block !important; width: 24px !important; height: 24px !important; flex-shrink: 0; color: #fff !important;
+        }
+        .ytp-right-controls #grouptube-viewcounter { width: auto; padding: 0 10px !important; }
+        #grouptube-viewcounter > div { display: inline-flex !important; align-items: center; gap: 6px; width: auto !important; height: 100%; }
+        #grouptube-viewcounter span {
+            margin: 0 !important; padding: 0 !important; font-size: 14px !important; font-weight: 500;
+            line-height: 1; color: #fff; vertical-align: middle !important;
+        }
+    `;
+    (document.head || document.documentElement).appendChild(style);
+}
+
 function renderGrouptubeButton(html) {
+    ensureGrouptubeStyles();
     const buttonId = html.match(/id="([^"]+)"/)[1]
 
     if ($(`#${buttonId}`).length === 0) {

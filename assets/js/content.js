@@ -755,9 +755,9 @@ function setAllowMarkers(status, onJoin, isHost){
 function createViewCounter() {
     $('.ytp-right-controls').prepend(`
         <div id="grouptube-viewcounter" class="ytp-subtitles-button ytp-button" style="opacity: 1;cursor: pointer;">
-            <button style="display: block;text-transform: unset;opacity: 1;cursor: pointer;" disabled="true" class="ytp-button">
+            <div style="display: block;text-transform: unset;opacity: 1;cursor: pointer;" class="ytp-button">
                 <svg aria-hidden="true" height="100%" width="40%" focusable="false" data-prefix="fas" data-icon="eye" class="svg-inline--fa fa-eye fa-w-18" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512" style="display: inline-block;color: #cc0000;pointer-events: all;cursor: pointer;"><path fill="currentColor" d="M572.52 241.4C518.29 135.59 410.93 64 288 64S57.68 135.64 3.48 241.41a32.35 32.35 0 0 0 0 29.19C57.71 376.41 165.07 448 288 448s230.32-71.64 284.52-177.41a32.35 32.35 0 0 0 0-29.19zM288 400a144 144 0 1 1 144-144 143.93 143.93 0 0 1-144 144zm0-240a95.31 95.31 0 0 0-25.31 3.79 47.85 47.85 0 0 1-66.9 66.9A95.78 95.78 0 1 0 288 160z"></path></svg><span style="display: inline-block;vertical-align: top;margin-left: 4px;font-size: 90%;padding-top: 1px;">1</span>
-            </button>
+            </div>
         </div>
     `);
 }
@@ -797,12 +797,29 @@ function createPageOverlay() {
     }
     var leaveSessionBtnHtml = getLeaveSessionButtonHtml();
     $('body').prepend(leaveSessionBtnHtml+'<div class="grouptube-viewer-list" style="display:none;position: absolute;z-index: 1000001;background: rgba(0, 0, 0, 0.44);border-radius: 5px;width: auto;min-width: 100px;font-size: 12px;color: white;padding: 5px 10px;left: 440px;"><span>Viewers:</span><ul style="list-style: none;margin-top: 2px;"></ul></div><div class="grouptube-overlay" style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:100000;background-color:rgba(0,0,0,0.8)"></div>');
-    $('#player-container:not(.ytd-miniplayer)').css('z-index','1000000');
-    setInterval(function (){
-        if($('#player-container:not(.ytd-miniplayer)').css('z-index') !== '1000000'){
-            $('#player-container:not(.ytd-miniplayer)').css('z-index','1000000');
-        }
-    }, 1000);
+    liftPlayerAboveOverlay();
+    setInterval(liftPlayerAboveOverlay, 1000);
+}
+
+/**
+ * Keep the player above the page overlay.
+ * The element that needs the z-index depends on YouTube's layout (#player-container in default mode,
+ * #full-bleed-container in theater mode), so find it instead of hard-coding it: the outermost positioned
+ * ancestor of the player that is still roughly player-sized. Runs every second to follow layout switches.
+ */
+var liftedPlayerElement = null;
+function liftPlayerAboveOverlay() {
+    var player = document.getElementById('movie_player');
+    if (!player) return;
+    var playerHeight = player.getBoundingClientRect().height;
+    var target = null;
+    for (var node = player.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (node.getBoundingClientRect().height > playerHeight * 1.5 + 10) break; // reached a page-level container
+        if (getComputedStyle(node).position !== 'static') target = node;
+    }
+    if (liftedPlayerElement && liftedPlayerElement !== target) liftedPlayerElement.style.zIndex = '';
+    if (target && target.style.zIndex !== '1000000') target.style.zIndex = '1000000';
+    liftedPlayerElement = target;
 }
 
 /**

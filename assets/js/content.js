@@ -223,6 +223,7 @@ socket.on('connect', () => {
                 session_token = data.token;
                 host = user_display_name;
                 is_host = true;
+                enableBackgroundPlayback();
                 getVideoInviteLink(session_token);
 
                 /**
@@ -338,6 +339,7 @@ socket.on('connect', () => {
                          */
                         viewer_list = data.viewer_list;
                         is_host = false;
+                        enableBackgroundPlayback();
                         setHost();
                         // setPlayVideo(false);
                         setVideoTime(0);
@@ -1170,6 +1172,14 @@ function renderGrouptubeButton(html) {
     if ($(`#${buttonId}`).length === 0) {
         $('.ytp-right-controls').prepend(html);
     }
+}
+
+/**
+ * Keep the video playing when the page goes to the background (e.g. on iPhone), see background-play.js.
+ * Only active during a session, so YouTube behaves as usual otherwise.
+ */
+function enableBackgroundPlayback() {
+    document.documentElement.setAttribute('data-grouptube-session', '');
 }
 
 /**

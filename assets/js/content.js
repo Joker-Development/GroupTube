@@ -21,11 +21,19 @@ var session_token;
 var host;
 var is_host;
 var markerColor = getRandomMarkerColor();
+var connectSetupDone = false;
 
 /**
  * If Socket has successfully connected, continue with code
  */
 socket.on('connect', () => {
+    // Everything in here registers handlers and builds the UI. socket.io fires 'connect' again on every
+    // reconnect (sleep, network drop, server restart), which used to register all handlers again: one click
+    // on "Create session" then sent one create_session per reconnect (bursts of up to 247 sessions), and
+    // play/pause, markers and toasts were duplicated as well. Run the setup only once per page.
+    if (connectSetupDone) return;
+    connectSetupDone = true;
+
     /**
      * Hover & Click Events
      */
